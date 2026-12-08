@@ -51,10 +51,27 @@ async function candidatesFor(prompt, S, P, limit = 12) {
   return keepRuleAnswers(prompt, P.rankCandidates(prompt, pages, editions)).slice(0, limit);
 }
 
+function isArticle(title) {
+  return !/^(List|Category|Template|Outline|Portal|Wikipedia):|:/.test(title);
+}
+
+async function classTopUp(prompt, S, P) {
+  const members = [];
+  for (const head of headTerms(P.promptTerms(prompt))) {
+    const [lists, classes] = await Promise.all([S.listArticleMembers(head), S.wikidataClassMembers(head)]);
+    members.push(...lists, ...classes);
+  }
+  return keepRuleAnswers(prompt, [...new Set(members)].filter(isArticle).slice(0, MAX_POOL));
+}
+
 // Model-first: the model proposes answers, and only proposals that resolve to
 // an English Wikipedia article survive. Those are ranked by sitelink count.
 async function modelCandidates(prompt, S, P, propose, limit = 12) {
-  const proposals = keepRuleAnswers(prompt, [...new Set(await propose(prompt))]);
+  let proposals = keepRuleAnswers(prompt, [...new Set(await propose(prompt))].filter(isArticle));
+  if (proposals.length < limit) {
+    const extra = (await classTopUp(prompt, S, P)).filter((t) => !proposals.includes(t));
+    proposals = [...proposals, ...extra];
+  }
   if (proposals.length === 0) return [];
   const editions = await S.sitelinkCounts(proposals);
   const pages = proposals

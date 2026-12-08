@@ -5,6 +5,8 @@ const P = require('../solver.js');
 
 test('drops model answers that break the prompt rule before ranking', async () => {
   const S = {
+    listArticleMembers: async () => [],
+    wikidataClassMembers: async () => [],
     sitelinkCounts: async (titles) => Object.fromEntries(titles.map((t, i) => [t, 10 + i])),
   };
   const propose = async () => ['Kiribati', 'Greece', 'Tuvalu', 'Chile'];
