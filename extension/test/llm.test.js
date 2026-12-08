@@ -105,3 +105,13 @@ test('keeps titles that contain brackets', async () => {
   stubFetch({ content: [{ type: 'text', text: '["Foo [bar]", "Baz"]' }] });
   assert.deepEqual(await proposeAnswers('bracket title prompt', 'k'), ['Foo [bar]', 'Baz']);
 });
+
+test('retries a short rule-filtered list and returns only passing answers', async () => {
+  const q = 'Name a country whose English name ends in the letter E';
+  const mixed = ['Chile', 'Kiribati', 'Tuvalu', 'Greece', 'Nauru', 'Niue', 'Samoa', 'Togo', 'Malawi', 'Oman', 'Mali', 'Iran'];
+  const calls = stubSequence([textReply(mixed), textReply(mixed)]);
+  const got = await proposeAnswers(q, 'k');
+  assert.equal(calls.length, 2);
+  assert.ok(got.every((a) => require('../constraints.js').satisfies(q, a)));
+  assert.ok(got.includes('Chile') && got.includes('Greece') && !got.includes('Kiribati'));
+});
