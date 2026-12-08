@@ -117,6 +117,7 @@ const FINISHED_GRACE_MS = 1500;
 const FINISHED = 'dive finished';
 
 let acceptedPrompt = '';
+let acceptedNumber = '';
 
 function nextPromptButton() {
   return buttonByText(NEXT_PROMPT);
@@ -139,7 +140,7 @@ async function waitForReadyPrompt(timeoutMs = 8000) {
     }
     const promptText = text(adapter.prompt());
     if (promptText && visible(adapter.input()) && adapter.submit()) {
-      if (promptText !== acceptedPrompt) return promptText;
+      if (promptText !== acceptedPrompt || adapter.promptNumber() !== acceptedNumber) return promptText;
       stale = promptText;
     }
     if (buttonByText(RESULTS)) return FINISHED;
@@ -158,7 +159,7 @@ async function solveCurrentPrompt(log) {
   const prompt = await waitForReadyPrompt();
   if (prompt === FINISHED) return log('dive finished');
   if (!prompt) return log('no ready prompt on screen');
-  if (prompt === acceptedPrompt) return log('already solved; press Next prompt');
+  if (prompt === acceptedPrompt && adapter.promptNumber() === acceptedNumber) return log('already solved; press Next prompt');
   const reply = await chrome.runtime.sendMessage({ type: 'candidates', prompt });
   if (!reply) return log('no reply from the solver; reload the extension');
   if (reply.error) log(`solver error: ${reply.error}`);
@@ -187,11 +188,13 @@ async function solveCurrentPrompt(log) {
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') {
       acceptedPrompt = prompt;
+      acceptedNumber = adapter.promptNumber();
       return answer;
     }
     if (adapter.singleAnswer) return null;
     if (result === 'timeout' && adapter.promptNumber() !== before) {
       acceptedPrompt = prompt;
+      acceptedNumber = adapter.promptNumber();
       return answer;
     }
   }
