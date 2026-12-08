@@ -9,9 +9,9 @@ test('model choices outside the rule-passing pool are dropped', async () => {
     wikidataClassMembers: async () => ['Kiribati', 'Greece', 'Chile', 'Niue', 'Belize', 'Suriname', 'Mozambique', 'Ukraine', 'France', 'Singapore', 'Zimbabwe', 'Cape Verde'],
     sitelinkCounts: async (titles) => Object.fromEntries(titles.map((t, i) => [t, 10 + i])),
   };
-  const models = { choose: async () => ['Kiribati', 'Greece', 'Atlantis', 'Chile'], propose: async () => [] };
+  const models = { choose: async () => ['Kiribati', 'Greece', 'Atlantis', 'Chile'], propose: async () => ['Atlantis', 'Mozambique'] };
   const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, models, 10);
-  assert.deepEqual(got.sort(), ['Chile', 'Greece']);
+  assert.deepEqual(got.sort(), ['Chile', 'Greece', 'Mozambique']);
 });
 
 test('no-key path drops titles that break the prompt rule', async () => {

@@ -73,11 +73,12 @@ async function classTopUp(prompt, S, P) {
 const MIN_EDITIONS = 5;
 const POOL_FOR_MODEL = 80;
 
-const MIN_POOL_FOR_CHOICE = 10;
-
 // Pool first: rule-passing, notable Wikipedia articles from the sources, and the
 // model chooses among them, so it cannot add titles. When the sources have too
 // few, the model proposes answers instead, and Wikipedia confirms each one.
+// Both sources run: the model chooses from the filtered pool, and the model also
+// proposes answers that Wikipedia must confirm. The two lists are merged and
+// ranked by obscurity. Rule filtering applies to both.
 async function modelCandidates(prompt, S, P, models, limit = 12) {
   const pool = await classTopUp(prompt, S, P);
   const editions = await S.sitelinkCounts(pool);
@@ -85,15 +86,16 @@ async function modelCandidates(prompt, S, P, models, limit = 12) {
     .filter((t) => editions[t] != null && editions[t] >= MIN_EDITIONS)
     .sort((a, b) => editions[b] - editions[a])
     .slice(0, POOL_FOR_MODEL);
-  let chosen;
-  if (notable.length >= MIN_POOL_FOR_CHOICE) {
-    chosen = keepRuleAnswers(prompt, await models.choose(prompt, notable)).filter((t) => notable.includes(t));
-  } else {
-    const proposals = keepRuleAnswers(prompt, [...new Set(await models.propose(prompt))]);
-    const confirmed = await S.sitelinkCounts(proposals);
-    chosen = proposals.filter((t) => confirmed[t] != null);
-    for (const t of chosen) editions[t] = confirmed[t];
-  }
+  const [picked, proposed] = await Promise.all([
+    notable.length > 0 ? models.choose(prompt, notable) : [],
+    models.propose(prompt),
+  ]);
+  const fromPool = keepRuleAnswers(prompt, picked).filter((t) => notable.includes(t));
+  const proposals = keepRuleAnswers(prompt, [...new Set(proposed)]).filter((t) => !fromPool.includes(t));
+  const confirmed = proposals.length ? await S.sitelinkCounts(proposals) : {};
+  const fromModel = proposals.filter((t) => confirmed[t] != null);
+  for (const t of fromModel) editions[t] = confirmed[t];
+  const chosen = [...new Set([...fromPool, ...fromModel])];
   const pages = chosen.map((title) => ({ title, trusted: true }));
   return P.rankCandidates(prompt, pages, editions).slice(0, limit);
 }
