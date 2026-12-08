@@ -13,7 +13,7 @@ const ADAPTERS = {
 const adapter = ADAPTERS[location.host];
 const POLL_MS = 100;
 const ANSWER_WAIT_MS = 1500;
-const MAX_TRIES = 12;
+const MAX_TRIES = 25;
 
 const text = (sel) => (document.querySelector(sel)?.textContent || '').trim();
 
