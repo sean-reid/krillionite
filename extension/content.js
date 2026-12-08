@@ -12,7 +12,7 @@ const ADAPTERS = {
 
 const adapter = ADAPTERS[location.host];
 const POLL_MS = 100;
-const ANSWER_WAIT_MS = 4000;
+const ANSWER_WAIT_MS = 1500;
 const MAX_TRIES = 12;
 
 const text = (sel) => (document.querySelector(sel)?.textContent || '').trim();
@@ -54,7 +54,7 @@ async function solveCurrentPrompt(log) {
     const result = await outcome(before, answer);
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') return answer;
-    if (result === 'timeout') return null;
+    if (text(adapter.number) !== before) return answer;
   }
   return null;
 }
