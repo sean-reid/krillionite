@@ -111,40 +111,63 @@ async function outcome(answer, before, baseline) {
   return 'timeout';
 }
 
+const NEXT_PROMPT = /^(next prompt(\s+enter)?|descend)$/i;
+const RESULTS = /^see results$/i;
+const FINISHED_GRACE_MS = 1500;
+const FINISHED = 'dive finished';
+
+let acceptedPrompt = '';
+
 function nextPromptButton() {
-  return buttonByText(/next prompt|descend/i);
+  return buttonByText(NEXT_PROMPT);
 }
 
-// The page is ready when the prompt and the answer box are both on screen. After
-// an accepted answer the answer box is hidden until the next prompt is opened, so
-// this presses that button and waits for the prompt to load.
+// Ready means the prompt and the answer box are both on screen. After an accepted
+// answer the answer box stays hidden until the game's own Next prompt button is
+// pressed. With no answer box and no Next prompt button, or a See results button, the dive is over.
 async function waitForReadyPrompt(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
+  let idleSince = 0;
+  let stale = '';
   while (Date.now() < deadline) {
     const next = nextPromptButton();
     if (next) {
+      idleSince = 0;
       next.click();
       await wait(POLL_MS * 5);
       continue;
     }
     const promptText = text(adapter.prompt());
-    if (promptText && visible(adapter.input()) && adapter.submit()) return promptText;
+    if (promptText && visible(adapter.input()) && adapter.submit()) {
+      if (promptText !== acceptedPrompt) return promptText;
+      stale = promptText;
+    }
+    if (buttonByText(RESULTS)) return FINISHED;
+    if (!visible(adapter.input())) {
+      idleSince = idleSince || Date.now();
+      if (Date.now() - idleSince >= FINISHED_GRACE_MS) return FINISHED;
+    } else {
+      idleSince = 0;
+    }
     await wait(POLL_MS);
   }
-  return '';
+  return stale;
 }
 
 async function solveCurrentPrompt(log) {
   const prompt = await waitForReadyPrompt();
+  if (prompt === FINISHED) return log('dive finished');
   if (!prompt) return log('no ready prompt on screen');
+  if (prompt === acceptedPrompt) return log('already solved; press Next prompt');
   const reply = await chrome.runtime.sendMessage({ type: 'candidates', prompt });
   if (!reply) return log('no reply from the solver; reload the extension');
   if (reply.error) log(`solver error: ${reply.error}`);
+  if (!Array.isArray(reply.candidates)) return log('solver returned no candidates');
   log(`"${prompt}": ${reply.candidates.length} candidates`);
   let input = adapter.input();
   let submit = adapter.submit();
   if (!input || !submit) {
-    await waitForReadyPrompt();
+    if ((await waitForReadyPrompt()) === FINISHED) return log('dive finished');
     input = adapter.input();
     submit = adapter.submit();
   }
@@ -162,9 +185,15 @@ async function solveCurrentPrompt(log) {
       result = await outcome(answer, before, retryBaseline);
     }
     log(`  ${i + 1}. ${answer}: ${result}`);
-    if (result === 'accepted') return answer;
+    if (result === 'accepted') {
+      acceptedPrompt = prompt;
+      return answer;
+    }
     if (adapter.singleAnswer) return null;
-    if (result === 'timeout' && adapter.promptNumber() !== before) return answer;
+    if (result === 'timeout' && adapter.promptNumber() !== before) {
+      acceptedPrompt = prompt;
+      return answer;
+    }
   }
   return null;
 }
@@ -194,10 +223,12 @@ function panel() {
   }
   const log = (line) => { out.textContent += `${line}\n`; };
   button.addEventListener('click', async () => {
+    if (button.disabled) return;
     button.disabled = true;
     try {
       const got = await solveCurrentPrompt(log);
-      log(got ? `accepted: ${got}` : 'no accepted answer');
+      if (got) log(`accepted: ${got}`);
+      else if (got === null) log('no accepted answer');
     } catch (err) {
       log(`error: ${err}`);
     } finally {
