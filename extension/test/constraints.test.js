@@ -22,3 +22,23 @@ test('exact length rule counts letters, as digits or as words', () => {
 test('prompts with no recognised rule pass any answer', () => {
   assert.equal(satisfies('Name a superhero team', 'Avengers'), true);
 });
+
+test('contains rule keeps only answers with that letter', () => {
+  const q = 'Name a fruit that contains the letter Q';
+  assert.equal(satisfies(q, 'Quince'), true);
+  assert.equal(satisfies(q, 'Apple'), false);
+});
+
+test('does not contain rule drops answers with that letter', () => {
+  const q = "Name a fruit that doesn't contain the letter A";
+  assert.equal(satisfies(q, 'Lemon'), true);
+  assert.equal(satisfies(q, 'Apple'), false);
+});
+
+test('letter count rule counts occurrences of that letter', () => {
+  const q = 'Name a fruit with two Es';
+  assert.equal(satisfies(q, 'Cherry'), false);
+  assert.equal(satisfies(q, 'Mango'), false);
+  assert.equal(satisfies(q, 'Blueberry'), true);
+  assert.equal(satisfies(q, 'Elderberry'), false);
+});

@@ -18,6 +18,19 @@ function satisfies(prompt, answer) {
   const startsWith = prompt.match(/starts? (?:in|with) (?:the )?letter ([a-z])\b/i);
   if (startsWith && !letters.startsWith(startsWith[1].toLowerCase())) return false;
 
+  const notContains = prompt.match(/(?:does not|doesn't|cannot|can't) contain (?:the )?letter ([a-z])\b/i);
+  if (notContains && letters.includes(notContains[1].toLowerCase())) return false;
+
+  const contains = prompt.match(/(?<!not |n't )contains? (?:the )?letter ([a-z])\b/i);
+  if (contains && !letters.includes(contains[1].toLowerCase())) return false;
+
+  const count = prompt.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) ([a-z])s\b/i);
+  if (count) {
+    const wanted = /^\d+$/.test(count[1]) ? Number(count[1]) : NUMBER_WORDS[count[1].toLowerCase()];
+    const letter = count[2].toLowerCase();
+    if (letters.split(letter).length - 1 !== wanted) return false;
+  }
+
   const length = prompt.match(/exactly (\d+|one|two|three|four|five|six|seven|eight|nine|ten) letters?\b/i);
   if (length) {
     const wanted = /^\d+$/.test(length[1]) ? Number(length[1]) : NUMBER_WORDS[length[1].toLowerCase()];
