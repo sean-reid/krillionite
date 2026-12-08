@@ -35,6 +35,14 @@ function relevance(prompt, title, lead) {
   return hits / wanted.length;
 }
 
+// Accepted answers in the labeled dataset have a median of about 35 to 62 language
+// editions (Rare to Schooler), with rarer tiers lower. Candidates closest to that band
+// on a log scale come first, so the ladder does not start with the least known topics.
+const TARGET_EDITIONS = 50;
+function bandDistance(editions) {
+  return Math.abs(Math.log(editions) - Math.log(TARGET_EDITIONS));
+}
+
 // Ordered answer ladder, most obscure first. `pages` are {title, lead, trusted};
 // a trusted page came from a list or class and skips the lead check. `editions`
 // maps title to a count of language editions (fewer means more obscure).
@@ -46,7 +54,7 @@ function rankCandidates(prompt, pages, editions, floor = RELEVANCE_FLOOR) {
     .filter((c) => c.rel >= floor);
   const known = relevant.filter((c) => editions[c.title] != null);
   const unknown = relevant.filter((c) => editions[c.title] == null);
-  known.sort((a, b) => editions[a.title] - editions[b.title] || b.rel - a.rel);
+  known.sort((a, b) => bandDistance(editions[a.title]) - bandDistance(editions[b.title]) || b.rel - a.rel);
   unknown.sort((a, b) => b.rel - a.rel);
   return [...known, ...unknown].map((c) => c.title);
 }

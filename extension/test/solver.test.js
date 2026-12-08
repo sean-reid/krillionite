@@ -56,14 +56,14 @@ test('candidates with unknown views go after known ones, not first', () => {
   assert.deepEqual(rankCandidates('Name a songbird', pages, views), ['Known songbird', 'Unknown songbird']);
 });
 
-test('trusted pages skip the lead check and are still ranked by obscurity', () => {
+test('trusted pages skip the lead check and are ranked by closeness to the calibrated band', () => {
   const pages = [
     { title: 'Large cuckoo', lead: 'a bird of the cuckoo family', trusted: true },
     { title: 'Small songbird', lead: '', trusted: true },
   ];
   const editions = { 'Large cuckoo': 60, 'Small songbird': 4 };
   assert.deepEqual(rankCandidates('Name a country ending in -ia', pages, editions), [
-    'Small songbird',
     'Large cuckoo',
+    'Small songbird',
   ]);
 });
