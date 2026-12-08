@@ -58,3 +58,9 @@ test('accented letters count as their base letter', () => {
   assert.equal(satisfies('Name a country whose English name ends in the letter E', 'Caf\u00e9'), true);
   assert.equal(satisfies('Name a country whose English name ends in the letter E', 'Cura\u00e7ao'), false);
 });
+
+test('Republic of the Congo fails an ends-in-E prompt', () => {
+  const q = 'Name a country whose English name ends in the letter E';
+  assert.equal(satisfies(q, 'Republic of the Congo'), false);
+  assert.equal(satisfies(q, 'Democratic Republic of the Congo'), false);
+});
