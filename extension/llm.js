@@ -68,7 +68,8 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
     const data = await res.json();
     budget.spentUsd += costUsd(data.usage || {});
     const text = data.content.find((b) => b.type === 'text')?.text || '[]';
-    return parseAnswers(text);
+    const constraints = typeof require !== 'undefined' ? require('./constraints.js') : self.KrillionConstraints;
+    return parseAnswers(text).filter((a) => constraints.satisfies(prompt, a));
   })();
   const MIN_ANSWERS = 10;
   const load = (async () => {
