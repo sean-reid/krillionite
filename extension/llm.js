@@ -12,9 +12,21 @@ specialised, regional or technical answers that a typical player would not name 
 famous examples. Each answer must be the exact title of an English Wikipedia article. Reply with
 only a JSON array of strings.`;
 
-async function proposeAnswers(prompt, apiKey) {
+// Unverified: taken from a third-party report of Haiku 5.5 pricing, not Anthropic's
+// price list. Check the price list before relying on the cap.
+const PRICE_PER_MTOK = { input: 0.10, output: 0.50 };
+const DEFAULT_LIMIT_USD = 1;
+
+function costUsd(usage) {
+  return ((usage.input_tokens || 0) * PRICE_PER_MTOK.input + (usage.output_tokens || 0) * PRICE_PER_MTOK.output) / 1e6;
+}
+
+// budget: { limitUsd, spentUsd }. Calls stop once spentUsd reaches limitUsd.
+// The budget is updated in place with each call's cost.
+async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
   const key = `${MODEL}:${prompt}`;
   if (llmMemo.has(key)) return llmMemo.get(key);
+  if (budget.spentUsd >= budget.limitUsd) return [];
   const load = (async () => {
     const res = await fetch(API, {
       method: 'POST',
@@ -26,14 +38,15 @@ async function proposeAnswers(prompt, apiKey) {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 6000,
+        max_tokens: 16000,
         system: INSTRUCTIONS,
         messages: [{ role: 'user', content: prompt }],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(60000),
     });
     if (!res.ok) throw new Error(`model ${res.status}`);
     const data = await res.json();
+    budget.spentUsd += costUsd(data.usage || {});
     const text = data.content.find((b) => b.type === 'text')?.text || '[]';
     const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
     return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
@@ -42,6 +55,6 @@ async function proposeAnswers(prompt, apiKey) {
   return llmMemo.get(key);
 }
 
-const llmApi = { proposeAnswers, MODEL, INSTRUCTIONS };
+const llmApi = { proposeAnswers, costUsd, MODEL, INSTRUCTIONS, PRICE_PER_MTOK, DEFAULT_LIMIT_USD };
 if (typeof module !== 'undefined') module.exports = llmApi;
 if (typeof self !== 'undefined') self.KrillionLLM = llmApi;

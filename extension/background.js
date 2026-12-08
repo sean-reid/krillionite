@@ -7,11 +7,21 @@ async function savedKey() {
   return typeof apiKey === 'string' && apiKey.trim() ? apiKey.trim() : null;
 }
 
+// Model spend persists across runs until the options page resets it.
+async function loadBudget() {
+  const { KrillionLLM: L } = self;
+  const { spentUsd } = await chrome.storage.local.get('spentUsd');
+  return { limitUsd: L.DEFAULT_LIMIT_USD, spentUsd: typeof spentUsd === 'number' ? spentUsd : 0 };
+}
+
 async function ladderCandidates(prompt) {
   const key = await savedKey();
   const { KrillionSolver: P, KrillionSources: S, KrillionCandidates: C, KrillionLLM: L } = self;
   if (key) {
-    return C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key), 12);
+    const budget = await loadBudget();
+    const candidates = await C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key, budget), 12);
+    await chrome.storage.local.set({ spentUsd: budget.spentUsd });
+    return candidates;
   }
   return C.candidatesFor(prompt, S, P, 12);
 }
