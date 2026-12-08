@@ -1,21 +1,16 @@
-// Page driver. Reads the prompt, asks the background for an ordered answer
-// ladder, and submits down it until the game accepts one.
+// Page driver. Reads the prompt, asks the background for ordered candidates, and
+// types them into the game until one is accepted. Each site is an adapter:
+// how to read the prompt, type, submit, read the outcome, and whether the game
+// allows one answer per prompt. Sites without an adapter use the generic one.
 
-const ADAPTERS = {
-  'localhost:3051': {
-    prompt: '#prompt-text',
-    number: '#prompt-number',
-    input: '#answer',
-    submit: '#submit-btn',
-  },
-};
-
-const adapter = ADAPTERS[location.host];
 const POLL_MS = 100;
 const ANSWER_WAIT_MS = 1500;
 const MAX_TRIES = 25;
 
-const text = (sel) => (document.querySelector(sel)?.textContent || '').trim();
+const text = (el) => (el?.textContent || '').trim();
+const bodyText = () => document.body.innerText;
+
+const visible = (el) => !!el && el.offsetParent !== null;
 
 function setInput(el, value) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -27,38 +22,119 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// The game reveals an accepted answer as "ANSWER" with its tier and waits for
-// DESCEND, so the reveal is the acceptance signal. A rejection shows the answer
-// with "try again". Resolves 'accepted', 'rejected', or 'timeout'.
-async function outcome(answer) {
-  const revealed = `\u201c${answer.toUpperCase()}\u201d`;
-  const quoted = `\u201c${answer}\u201d`;
-  const deadline = Date.now() + ANSWER_WAIT_MS;
-  while (Date.now() < deadline) {
-    const body = document.body.innerText;
+function buttonByText(pattern) {
+  return [...document.querySelectorAll('button')].find((b) => visible(b) && pattern.test(b.innerText.trim()));
+}
+
+function leafWithPromptText() {
+  return [...document.querySelectorAll('body *')].find((e) => e.childElementCount === 0 && /^Name /.test(text(e)));
+}
+
+// The local game reveals an accepted answer as "ANSWER" and waits for DESCEND; a
+// rejection shows the answer with "try again".
+const localGame = {
+  singleAnswer: false,
+  prompt: () => document.querySelector('#prompt-text'),
+  input: () => document.querySelector('#answer'),
+  submit: () => document.querySelector('#submit-btn'),
+  promptNumber: () => text(document.querySelector('#prompt-number')),
+  outcome(answer) {
+    const q = String.fromCharCode(0x201c);
+    const qe = String.fromCharCode(0x201d);
+    const revealed = `${q}${answer.toUpperCase()}${qe}`;
+    const quoted = `${q}${answer}${qe}`;
+    const body = bodyText();
     if (body.includes(revealed)) return 'accepted';
     if (body.includes('try again') && body.includes(quoted)) return 'rejected';
+    return 'pending';
+  },
+};
+
+// krillion.io shows the same feedback as the local game ("no echo. try again" for a
+// wrong answer, the answer revealed in quotes when accepted), with its own
+// selectors. Multiple answers per prompt are allowed.
+const krillionIo = {
+  singleAnswer: false,
+  prompt: () => document.querySelector('.prompt'),
+  input: () => document.querySelector('input[placeholder="type one answer\u2026"]'),
+  submit: () => buttonByText(/^DIVE$/),
+  promptNumber: () => (bodyText().match(/PROMPT \d+ OF \d+/) || [''])[0],
+  outcome: localGame.outcome,
+};
+
+// Unlimited Krillion allows one answer per prompt. A wrong answer ends the prompt
+// with "NO MATCH, +0 pts". "We couldn't check" is a retry, not a rejection. A
+// correct answer shows a positive "+N pts".
+const unlimitedKrillion = {
+  singleAnswer: true,
+  prompt: leafWithPromptText,
+  input: () => document.querySelector('#answer-input'),
+  submit: () => buttonByText(/^Dive$/),
+  promptNumber: () => (bodyText().match(/Prompt \d+ of \d+/) || [''])[0],
+  outcome(answer, baseline) {
+    const fresh = (re) => re.test(bodyText()) && !re.test(baseline);
+    if (fresh(/\+[1-9]\d* pts/i)) return 'accepted';
+    if (fresh(/NO MATCH|Not on our list/i)) return 'rejected';
+    if (fresh(/couldn.t check/i)) return 'retry';
+    return 'pending';
+  },
+};
+
+// Fallback for sites without an adapter: the prompt starts with "Name", the input
+// is the first visible text field, and the submit button has a common label.
+const generic = {
+  singleAnswer: true,
+  prompt: leafWithPromptText,
+  input: () => [...document.querySelectorAll('input[type=text],input:not([type])')].find(visible),
+  submit: () => buttonByText(/^(submit|send|answer|dive|go|ok)$/i),
+  promptNumber: () => '',
+  outcome: unlimitedKrillion.outcome,
+};
+
+const ADAPTERS = {
+  'localhost:3051': localGame,
+  'unlimitedkrillion.com': unlimitedKrillion,
+  'krillion.io': krillionIo,
+};
+
+const adapter = ADAPTERS[location.host] || generic;
+
+async function outcome(answer, before, baseline) {
+  const deadline = Date.now() + ANSWER_WAIT_MS;
+  while (Date.now() < deadline) {
+    const result = adapter.outcome(answer, baseline);
+    if (result !== 'pending') return result;
+    if (adapter.promptNumber() !== before) return 'accepted';
     await wait(POLL_MS);
   }
   return 'timeout';
 }
 
 async function solveCurrentPrompt(log) {
-  const prompt = text(adapter.prompt);
+  const prompt = text(adapter.prompt());
   if (!prompt) return log('no prompt on screen');
   const reply = await chrome.runtime.sendMessage({ type: 'candidates', prompt });
   if (reply.error) log(`solver error: ${reply.error}`);
   log(`"${prompt}": ${reply.candidates.length} candidates`);
-  const input = document.querySelector(adapter.input);
-  const submit = document.querySelector(adapter.submit);
-  for (const [i, answer] of reply.candidates.slice(0, MAX_TRIES).entries()) {
-    const before = text(adapter.number);
+  const input = adapter.input();
+  const submit = adapter.submit();
+  if (!input || !submit) return log('no answer box or submit button found');
+  const limit = adapter.singleAnswer ? 1 : MAX_TRIES;
+  for (const [i, answer] of reply.candidates.slice(0, limit).entries()) {
+    const before = adapter.promptNumber();
+    const baseline = bodyText();
     setInput(input, answer);
     submit.click();
-    const result = await outcome(answer);
+    let result = await outcome(answer, before, baseline);
+    if (result === 'retry') {
+      const retryBaseline = bodyText();
+      submit.click();
+      result = await outcome(answer, before, retryBaseline);
+    }
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') return answer;
-    if (text(adapter.number) !== before) return answer;
+    if (adapter.singleAnswer) return null;
+    if (result === 'timeout' && adapter.promptNumber() !== before) return answer;
   }
   return null;
 }
@@ -88,4 +164,4 @@ function panel() {
   });
 }
 
-if (adapter) panel();
+panel();

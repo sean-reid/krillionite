@@ -12,6 +12,16 @@ specialised, regional or technical answers that a typical player would not name 
 famous examples. Every answer must satisfy every letter and length rule in the prompt. Each answer must be the exact title of an English Wikipedia article. Reply with
 only a JSON array of strings.`;
 
+const CHOOSE_INSTRUCTIONS = `You choose answers for a trivia prompt from a daily game, where the rarest correct
+answer scores the most. You are given candidate Wikipedia titles. Choose up to 25 of them that correctly
+answer the prompt, preferring the least well-known. Use only titles from the list, exactly as written.
+Reply with only a JSON array of strings.`;
+
+const VERIFY_INSTRUCTIONS = `You check answers to a trivia prompt. You are given the prompt and candidate titles.
+Keep only the titles that plausibly answer the prompt as its wording means: the right kind of thing,
+in the right sense. Drop titles that fit the letters but not the meaning. Use only titles from the
+list, exactly as written. Reply with only a JSON array of strings.`;
+
 // Unverified: taken from a third-party report of Haiku 5.5 pricing, not Anthropic's
 // price list. Check the price list before relying on the cap.
 const PRICE_PER_MTOK = { input: 0.10, output: 0.50 };
@@ -42,41 +52,46 @@ function parseAnswers(text) {
   return [];
 }
 
+// One request to the model. Charges the budget, returns the parsed answers that
+// satisfy the prompt rule. Throws on a non-OK status, so callers decide what a
+// failed request means.
+async function askModel({ system, user, apiKey, budget, prompt }) {
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 4000,
+      thinking: { type: 'disabled' },
+      system,
+      messages: [{ role: 'user', content: user }],
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!res.ok) throw new Error(`model ${res.status}`);
+  const data = await res.json();
+  budget.spentUsd += costUsd(data.usage || {});
+  const text = data.content.find((b) => b.type === 'text')?.text || '[]';
+  const constraints = typeof require !== 'undefined' ? require('./constraints.js') : self.KrillionConstraints;
+  return parseAnswers(text).filter((a) => constraints.satisfies(prompt, a));
+}
+
 async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
   const key = `${MODEL}:${prompt}`;
   if (llmMemo.has(key)) return llmMemo.get(key);
   if (budget.spentUsd >= budget.limitUsd) return [];
-  const requestAnswers = () => (async () => {
-    const res = await fetch(API, {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 4000,
-        thinking: { type: 'disabled' },
-        system: INSTRUCTIONS,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!res.ok) throw new Error(`model ${res.status}`);
-    const data = await res.json();
-    budget.spentUsd += costUsd(data.usage || {});
-    const text = data.content.find((b) => b.type === 'text')?.text || '[]';
-    const constraints = typeof require !== 'undefined' ? require('./constraints.js') : self.KrillionConstraints;
-    return parseAnswers(text).filter((a) => constraints.satisfies(prompt, a));
-  })();
+  const request = () => askModel({ system: INSTRUCTIONS, user: prompt, apiKey, budget, prompt });
   const MIN_ANSWERS = 10;
   const load = (async () => {
-    const first = await requestAnswers();
+    const first = await request();
     if (first.length >= MIN_ANSWERS || budget.spentUsd >= budget.limitUsd) return first;
     try {
-      const second = await requestAnswers();
+      const second = await request();
       return second.length > first.length ? second : first;
     } catch (err) {
       return first;
@@ -86,6 +101,36 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
   return llmMemo.get(key);
 }
 
-const llmApi = { proposeAnswers, costUsd, MODEL, INSTRUCTIONS, PRICE_PER_MTOK, DEFAULT_LIMIT_USD };
+// Keeps only the candidates that plausibly fit the prompt's meaning. Like the
+// choice step, it cannot add titles.
+async function verifyAnswers(prompt, candidates, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
+  if (candidates.length === 0 || budget.spentUsd >= budget.limitUsd) return candidates;
+  const allowed = new Set(candidates);
+  const user = `Prompt: ${prompt}\n\nCandidate titles:\n${JSON.stringify(candidates)}`;
+  try {
+    const kept = await askModel({ system: VERIFY_INSTRUCTIONS, user, apiKey, budget, prompt });
+    return kept.filter((t) => allowed.has(t));
+  } catch (err) {
+    console.warn('krillionite: plausibility check failed', err.message);
+    return candidates;
+  }
+}
+
+// Chooses from a pool of Wikipedia titles that the sources already filtered. The
+// model cannot add titles: any reply item outside the pool is dropped.
+async function chooseAnswers(prompt, pool, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
+  if (pool.length === 0 || budget.spentUsd >= budget.limitUsd) return [];
+  const allowed = new Set(pool);
+  const user = `Prompt: ${prompt}\n\nCandidate titles:\n${JSON.stringify(pool)}`;
+  try {
+    const picked = await askModel({ system: CHOOSE_INSTRUCTIONS, user, apiKey, budget, prompt });
+    return picked.filter((t) => allowed.has(t));
+  } catch (err) {
+    console.warn('krillionite: model choice failed', err.message);
+    return [];
+  }
+}
+
+const llmApi = { proposeAnswers, chooseAnswers, verifyAnswers, costUsd, MODEL, INSTRUCTIONS, CHOOSE_INSTRUCTIONS, PRICE_PER_MTOK, DEFAULT_LIMIT_USD };
 if (typeof module !== 'undefined') module.exports = llmApi;
 if (typeof self !== 'undefined') self.KrillionLLM = llmApi;

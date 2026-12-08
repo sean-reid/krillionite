@@ -51,15 +51,53 @@ async function candidatesFor(prompt, S, P, limit = 12) {
   return keepRuleAnswers(prompt, P.rankCandidates(prompt, pages, editions)).slice(0, limit);
 }
 
+function isArticle(title) {
+  return !/^(List of |Outline of )|^(Category|Template|Portal|Wikipedia):|:/.test(title);
+}
+
+async function classTopUp(prompt, S, P) {
+  const members = [];
+  const heads = headTerms(P.promptTerms(prompt));
+  for (const head of heads) {
+    const [lists, classes] = await Promise.all([S.listArticleMembers(head), S.wikidataClassMembers(head)]);
+    members.push(...lists, ...classes);
+  }
+  return keepRuleAnswers(prompt, [...new Set(members)].filter(isArticle)).slice(0, 400);
+}
+
 // Model-first: the model proposes answers, and only proposals that resolve to
 // an English Wikipedia article survive. Those are ranked by sitelink count.
-async function modelCandidates(prompt, S, P, propose, limit = 12) {
-  const proposals = keepRuleAnswers(prompt, [...new Set(await propose(prompt))]);
-  if (proposals.length === 0) return [];
-  const editions = await S.sitelinkCounts(proposals);
-  const pages = proposals
-    .filter((title) => editions[title] != null)
-    .map((title) => ({ title, trusted: true }));
+// Model-first: the sources build a pool of rule-passing Wikipedia articles, the
+// pool is filtered by notability, and the model chooses from what is left. The
+// model cannot add titles, so an answer always comes from the pool.
+const MIN_EDITIONS = 5;
+const POOL_FOR_MODEL = 80;
+
+// Pool first: rule-passing, notable Wikipedia articles from the sources, and the
+// model chooses among them, so it cannot add titles. When the sources have too
+// few, the model proposes answers instead, and Wikipedia confirms each one.
+// Both sources run: the model chooses from the filtered pool, and the model also
+// proposes answers that Wikipedia must confirm. The two lists are merged and
+// ranked by obscurity. Rule filtering applies to both.
+async function modelCandidates(prompt, S, P, models, limit = 12) {
+  const pool = await classTopUp(prompt, S, P);
+  const editions = await S.sitelinkCounts(pool);
+  const notable = pool
+    .filter((t) => editions[t] != null && editions[t] >= MIN_EDITIONS)
+    .sort((a, b) => editions[a] - editions[b])
+    .slice(0, POOL_FOR_MODEL);
+  const [picked, proposed] = await Promise.all([
+    notable.length > 0 ? models.choose(prompt, notable) : [],
+    models.propose(prompt).catch(() => []),
+  ]);
+  const fromPool = keepRuleAnswers(prompt, picked).filter((t) => notable.includes(t));
+  const proposals = keepRuleAnswers(prompt, [...new Set(proposed)]).filter((t) => !fromPool.includes(t));
+  const confirmed = proposals.length ? await S.sitelinkCounts(proposals) : {};
+  const fromModel = proposals.filter((t) => confirmed[t] != null);
+  for (const t of fromModel) editions[t] = confirmed[t];
+  const merged = [...new Set([...fromPool, ...fromModel])];
+  const chosen = models.verify ? await models.verify(prompt, merged) : merged;
+  const pages = chosen.map((title) => ({ title, trusted: true }));
   return P.rankCandidates(prompt, pages, editions).slice(0, limit);
 }
 
