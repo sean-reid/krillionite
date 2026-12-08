@@ -9,7 +9,7 @@ const llmMemo = new Map();
 const INSTRUCTIONS = `You answer trivia prompts from a daily game, where the rarest correct answer scores
 the most. Give 25 distinct answers that are correct for the prompt. Most of them should be obscure:
 specialised, regional or technical answers that a typical player would not name first, and not the
-famous examples. Each answer must be the exact title of an English Wikipedia article. Reply with
+famous examples. Every answer must satisfy every letter and length rule in the prompt. Each answer must be the exact title of an English Wikipedia article. Reply with
 only a JSON array of strings.`;
 
 // Unverified: taken from a third-party report of Haiku 5.5 pricing, not Anthropic's
@@ -27,7 +27,7 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
   const key = `${MODEL}:${prompt}`;
   if (llmMemo.has(key)) return llmMemo.get(key);
   if (budget.spentUsd >= budget.limitUsd) return [];
-  const load = (async () => {
+  const requestAnswers = () => (async () => {
     const res = await fetch(API, {
       method: 'POST',
       headers: {
@@ -49,8 +49,16 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
     const data = await res.json();
     budget.spentUsd += costUsd(data.usage || {});
     const text = data.content.find((b) => b.type === 'text')?.text || '[]';
-    const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+    const match = text.match(/\[\s*"[\s\S]*?\]/);
+    const parsed = match ? JSON.parse(match[0]) : [];
     return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+  })();
+  const MIN_ANSWERS = 10;
+  const load = (async () => {
+    const first = await requestAnswers();
+    if (first.length >= MIN_ANSWERS) return first;
+    const second = await requestAnswers();
+    return second.length > first.length ? second : first;
   })();
   llmMemo.set(key, load.catch((err) => { console.warn("krillionite: model proposals failed", err.message); return []; }));
   return llmMemo.get(key);

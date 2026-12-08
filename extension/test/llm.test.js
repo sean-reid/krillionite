@@ -41,7 +41,8 @@ test('costs a reply from its reported token usage', () => {
 });
 
 test('adds each reply cost to the budget', async () => {
-  stubFetch({ content: [{ type: 'text', text: '["Ibex"]' }], usage: { input_tokens: 1000000, output_tokens: 0 } });
+  const ten = JSON.stringify(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10']);
+  stubFetch({ content: [{ type: 'text', text: ten }], usage: { input_tokens: 1000000, output_tokens: 0 } });
   const budget = { limitUsd: 1, spentUsd: 0 };
   await proposeAnswers('budget add prompt', 'k', budget);
   assert.equal(budget.spentUsd, require('../llm.js').PRICE_PER_MTOK.input);
@@ -53,4 +54,13 @@ test('makes no call once the budget is spent', async () => {
   const got = await proposeAnswers('spent prompt', 'k', { limitUsd: 1, spentUsd: 1 });
   assert.deepEqual(got, []);
   assert.equal(called, false);
+});
+
+test('model instructions require every letter and length rule to hold', () => {
+  assert.match(INSTRUCTIONS, /letter and length rule/);
+});
+
+test('takes the answer array when the reply has prose around it', async () => {
+  stubFetch({ content: [{ type: 'text', text: 'Here are answers [see notes]: ["Greece", "Chile"] and more [x].' }] });
+  assert.deepEqual(await proposeAnswers('prose around prompt', 'k'), ['Greece', 'Chile']);
 });

@@ -1,0 +1,24 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { satisfies } = require('../constraints.js');
+
+test('ends-in-letter rule keeps only answers ending in that letter', () => {
+  const q = 'Name a country whose English name ends in the letter E';
+  assert.equal(satisfies(q, 'Greece'), true);
+  assert.equal(satisfies(q, 'Kiribati'), false);
+});
+
+test('starts-with rule checks the first letter', () => {
+  assert.equal(satisfies('Name a fruit that starts with the letter B', 'Banana'), true);
+  assert.equal(satisfies('Name a fruit that starts with the letter B', 'Apple'), false);
+});
+
+test('exact length rule counts letters, as digits or as words', () => {
+  assert.equal(satisfies('Name an animal whose name is exactly four letters long', 'Ibex'), true);
+  assert.equal(satisfies('Name an animal whose name is exactly four letters long', 'Lion'), true);
+  assert.equal(satisfies('Name an animal whose name is exactly 5 letters long', 'Lion'), false);
+});
+
+test('prompts with no recognised rule pass any answer', () => {
+  assert.equal(satisfies('Name a superhero team', 'Avengers'), true);
+});
