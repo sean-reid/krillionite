@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Krillionite",
+  "version": "0.1.0",
+  "description": "Ranks Krillion answers from most obscure and steps down the ladder when one is rejected.",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost:3051/*", "https://unlimitedkrillion.com/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "host_permissions": [
+    "https://en.wikipedia.org/*",
+    "https://wikimedia.org/*"
+  ]
+}
