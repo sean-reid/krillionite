@@ -71,11 +71,11 @@ const unlimitedKrillion = {
   input: () => document.querySelector('#answer-input'),
   submit: () => buttonByText(/^Dive$/),
   promptNumber: () => (bodyText().match(/Prompt \d+ of \d+/) || [''])[0],
-  outcome() {
-    const body = bodyText();
-    if (/\+[1-9]\d* pts/i.test(body)) return 'accepted';
-    if (/NO MATCH|Not on our list/i.test(body)) return 'rejected';
-    if (/couldn.t check/i.test(body)) return 'retry';
+  outcome(answer, baseline) {
+    const fresh = (re) => re.test(bodyText()) && !re.test(baseline);
+    if (fresh(/\+[1-9]\d* pts/i)) return 'accepted';
+    if (fresh(/NO MATCH|Not on our list/i)) return 'rejected';
+    if (fresh(/couldn.t check/i)) return 'retry';
     return 'pending';
   },
 };
@@ -99,10 +99,10 @@ const ADAPTERS = {
 
 const adapter = ADAPTERS[location.host] || generic;
 
-async function outcome(answer, before) {
+async function outcome(answer, before, baseline) {
   const deadline = Date.now() + ANSWER_WAIT_MS;
   while (Date.now() < deadline) {
-    const result = adapter.outcome(answer);
+    const result = adapter.outcome(answer, baseline);
     if (result !== 'pending') return result;
     if (adapter.promptNumber() !== before) return 'accepted';
     await wait(POLL_MS);
@@ -122,12 +122,13 @@ async function solveCurrentPrompt(log) {
   const limit = adapter.singleAnswer ? 1 : MAX_TRIES;
   for (const [i, answer] of reply.candidates.slice(0, limit).entries()) {
     const before = adapter.promptNumber();
+    const baseline = bodyText();
     setInput(input, answer);
     submit.click();
-    let result = await outcome(answer, before);
+    let result = await outcome(answer, before, baseline);
     if (result === 'retry') {
       submit.click();
-      result = await outcome(answer, before);
+      result = await outcome(answer, before, baseline);
     }
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') return answer;

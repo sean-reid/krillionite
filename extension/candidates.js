@@ -84,11 +84,11 @@ async function modelCandidates(prompt, S, P, models, limit = 12) {
   const editions = await S.sitelinkCounts(pool);
   const notable = pool
     .filter((t) => editions[t] != null && editions[t] >= MIN_EDITIONS)
-    .sort((a, b) => editions[b] - editions[a])
+    .sort((a, b) => editions[a] - editions[b])
     .slice(0, POOL_FOR_MODEL);
   const [picked, proposed] = await Promise.all([
     notable.length > 0 ? models.choose(prompt, notable) : [],
-    models.propose(prompt),
+    models.propose(prompt).catch(() => []),
   ]);
   const fromPool = keepRuleAnswers(prompt, picked).filter((t) => notable.includes(t));
   const proposals = keepRuleAnswers(prompt, [...new Set(proposed)]).filter((t) => !fromPool.includes(t));
