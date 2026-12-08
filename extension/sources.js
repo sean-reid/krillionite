@@ -6,6 +6,7 @@ const WIKI = 'https://en.wikipedia.org/w/api.php';
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
 const WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql';
 const TIMEOUT_MS = 6000;
+const SPARQL_TIMEOUT_MS = 30000;
 
 const sourceMemo = new Map();
 const MAX_IN_FLIGHT = 4;
@@ -24,14 +25,14 @@ function release() {
 }
 
 // Capped concurrency, and one retry after a 429 that honours Retry-After.
-async function getJson(url, init = {}) {
+async function getJson(url, init = {}, timeoutMs = TIMEOUT_MS) {
   await slot();
   try {
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, {
         ...init,
         headers: { 'Api-User-Agent': API_UA, ...(init.headers || {}) },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.status === 429 && attempt < 1) {
         const wait = Number(res.headers.get('Retry-After')) || 2;
@@ -85,8 +86,10 @@ function listArticleMembers(term) {
 // Wikidata entity id for a common noun, or null.
 function wikidataClassId(term) {
   return memoised(`q:${term}`, async () => {
-    const d = await getJson(`${WIKIDATA_API}?action=wbsearchentities&format=json&origin=*&language=en&type=item&limit=1&search=${enc(term)}`);
-    return d.search?.[0]?.id || null;
+    const d = await getJson(`${WIKIDATA_API}?action=wbsearchentities&format=json&origin=*&language=en&type=item&limit=10&search=${enc(term)}`);
+    const hits = d.search || [];
+    const exact = hits.find((h) => (h.label || '').toLowerCase() === term.toLowerCase());
+    return (exact || hits[0] || {}).id || null;
   });
 }
 
@@ -98,11 +101,12 @@ function wikidataClassMembers(term) {
     if (!qid) return [];
     const query = `SELECT ?article WHERE {
       ?item wdt:P31/wdt:P279* wd:${qid} .
+      FILTER NOT EXISTS { ?item wdt:P576 ?end }
       ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> .
-    } LIMIT 300`;
+    } LIMIT 5000`;
     const d = await getJson(`${WIKIDATA_SPARQL}?format=json&query=${enc(query)}`, {
       headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'krillionite-extension/0.1' },
-    });
+    }, SPARQL_TIMEOUT_MS);
     return d.results.bindings.map((b) => decodeURIComponent(b.article.value.split('/wiki/')[1]).replace(/_/g, ' '));
   }).then((v) => v || []);
 }

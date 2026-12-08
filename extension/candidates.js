@@ -57,26 +57,32 @@ function isArticle(title) {
 
 async function classTopUp(prompt, S, P) {
   const members = [];
-  for (const head of headTerms(P.promptTerms(prompt))) {
+  const heads = headTerms(P.promptTerms(prompt));
+  for (const head of heads) {
     const [lists, classes] = await Promise.all([S.listArticleMembers(head), S.wikidataClassMembers(head)]);
     members.push(...lists, ...classes);
   }
-  return keepRuleAnswers(prompt, [...new Set(members)].filter(isArticle).slice(0, MAX_POOL));
+  return keepRuleAnswers(prompt, [...new Set(members)].filter(isArticle)).slice(0, 400);
 }
 
 // Model-first: the model proposes answers, and only proposals that resolve to
 // an English Wikipedia article survive. Those are ranked by sitelink count.
-async function modelCandidates(prompt, S, P, propose, limit = 12) {
-  let proposals = keepRuleAnswers(prompt, [...new Set(await propose(prompt))].filter(isArticle));
-  if (proposals.length < limit) {
-    const extra = (await classTopUp(prompt, S, P)).filter((t) => !proposals.includes(t));
-    proposals = [...proposals, ...extra];
-  }
-  if (proposals.length === 0) return [];
-  const editions = await S.sitelinkCounts(proposals);
-  const pages = proposals
-    .filter((title) => editions[title] != null)
-    .map((title) => ({ title, trusted: true }));
+// Model-first: the sources build a pool of rule-passing Wikipedia articles, the
+// pool is filtered by notability, and the model chooses from what is left. The
+// model cannot add titles, so an answer always comes from the pool.
+const MIN_EDITIONS = 5;
+const POOL_FOR_MODEL = 80;
+
+async function modelCandidates(prompt, S, P, choose, limit = 12) {
+  const pool = await classTopUp(prompt, S, P);
+  if (pool.length === 0) return [];
+  const editions = await S.sitelinkCounts(pool);
+  const notable = pool
+    .filter((t) => editions[t] != null && editions[t] >= MIN_EDITIONS)
+    .sort((a, b) => editions[b] - editions[a])
+    .slice(0, POOL_FOR_MODEL);
+  const chosen = keepRuleAnswers(prompt, await choose(prompt, notable)).filter((t) => notable.includes(t));
+  const pages = chosen.map((title) => ({ title, trusted: true }));
   return P.rankCandidates(prompt, pages, editions).slice(0, limit);
 }
 

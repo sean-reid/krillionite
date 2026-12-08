@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const { modelCandidates } = require('../candidates.js');
 const P = require('../solver.js');
 
-test('drops model answers that break the prompt rule before ranking', async () => {
+test('model choices outside the rule-passing pool are dropped', async () => {
   const S = {
     listArticleMembers: async () => [],
-    wikidataClassMembers: async () => [],
+    wikidataClassMembers: async () => ['Kiribati', 'Greece', 'Tuvalu', 'Chile'],
     sitelinkCounts: async (titles) => Object.fromEntries(titles.map((t, i) => [t, 10 + i])),
   };
-  const propose = async () => ['Kiribati', 'Greece', 'Tuvalu', 'Chile'];
-  const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, propose, 10);
+  const choose = async () => ['Kiribati', 'Greece', 'Atlantis', 'Chile'];
+  const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, choose, 10);
   assert.deepEqual(got.sort(), ['Chile', 'Greece']);
 });
 
