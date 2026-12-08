@@ -43,9 +43,10 @@ function bandDistance(editions) {
   return Math.abs(Math.log(editions) - Math.log(TARGET_EDITIONS));
 }
 
-// Ordered answer ladder, most obscure first. `pages` are {title, lead, trusted};
+// Ordered answer ladder. Known candidates come first, by log distance from TARGET_EDITIONS.
+// Unknown candidates follow, by relevance. `pages` are {title, lead, trusted};
 // a trusted page came from a list or class and skips the lead check. `editions`
-// maps title to a count of language editions (fewer means more obscure).
+// maps title to a count of language editions.
 // Pages without a count go last, because missing data is not evidence of
 // obscurity.
 function rankCandidates(prompt, pages, editions, floor = RELEVANCE_FLOOR) {
