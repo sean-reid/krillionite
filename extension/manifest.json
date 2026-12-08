@@ -10,7 +10,7 @@
   "permissions": ["storage"],
   "content_scripts": [
     {
-      "matches": ["http://localhost:3051/*", "https://unlimitedkrillion.com/*"],
+      "matches": ["http://localhost:3051/*", "https://unlimitedkrillion.com/*", "https://krillion.io/*"],
       "js": ["content.js"]
     }
   ],
