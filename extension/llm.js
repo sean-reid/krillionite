@@ -6,9 +6,11 @@ const MODEL = 'claude-haiku-5-5';
 const API = 'https://api.anthropic.com/v1/messages';
 const llmMemo = new Map();
 
-const INSTRUCTIONS = `You answer trivia prompts from a daily game. Give 15 distinct answers that are
-correct for the prompt, ordered from most common to most obscure. Each answer must be the name of a
-single English Wikipedia article. Reply with only a JSON array of strings.`;
+const INSTRUCTIONS = `You answer trivia prompts from a daily game, where the rarest correct answer scores
+the most. Give 25 distinct answers that are correct for the prompt. Most of them should be obscure:
+specialised, regional or technical answers that a typical player would not name first, and not the
+famous examples. Each answer must be the exact title of an English Wikipedia article. Reply with
+only a JSON array of strings.`;
 
 async function proposeAnswers(prompt, apiKey) {
   const key = `${MODEL}:${prompt}`;
