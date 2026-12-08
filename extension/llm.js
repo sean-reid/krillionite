@@ -38,7 +38,8 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 16000,
+        max_tokens: 4000,
+        thinking: { type: 'disabled' },
         system: INSTRUCTIONS,
         messages: [{ role: 'user', content: prompt }],
       }),

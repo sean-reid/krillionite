@@ -16,7 +16,8 @@ test('sends the model, a generous token ceiling and the 25-answer instruction', 
   await proposeAnswers('request shape prompt', 'test-key');
   const [call] = calls;
   assert.equal(call.body.model, MODEL);
-  assert.equal(call.body.max_tokens, 16000);
+  assert.equal(call.body.max_tokens, 4000);
+  assert.deepEqual(call.body.thinking, { type: 'disabled' });
   assert.equal(call.body.system, INSTRUCTIONS);
   assert.match(INSTRUCTIONS, /Give 25 distinct answers/);
   assert.equal(call.headers['x-api-key'], 'test-key');
