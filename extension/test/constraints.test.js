@@ -42,3 +42,14 @@ test('letter count rule counts occurrences of that letter', () => {
   assert.equal(satisfies(q, 'Blueberry'), true);
   assert.equal(satisfies(q, 'Elderberry'), false);
 });
+
+test('letter count rule ignores ordinary words that look like it', () => {
+  assert.equal(satisfies('Name one US state', 'Texas'), true);
+  assert.equal(satisfies('Name one is a planet', 'Mars'), true);
+});
+
+test('curly apostrophes do not disable the does-not-contain rule', () => {
+  const q = 'Name a fruit that doesn’t contain the letter A';
+  assert.equal(satisfies(q, 'Lemon'), true);
+  assert.equal(satisfies(q, 'Apple'), false);
+});

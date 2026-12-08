@@ -1,0 +1,13 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { modelCandidates } = require('../candidates.js');
+const P = require('../solver.js');
+
+test('drops model answers that break the prompt rule before ranking', async () => {
+  const S = {
+    sitelinkCounts: async (titles) => Object.fromEntries(titles.map((t, i) => [t, 10 + i])),
+  };
+  const propose = async () => ['Kiribati', 'Greece', 'Tuvalu', 'Chile'];
+  const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, propose, 10);
+  assert.deepEqual(got.sort(), ['Chile', 'Greece']);
+});

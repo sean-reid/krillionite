@@ -23,6 +23,25 @@ function costUsd(usage) {
 
 // budget: { limitUsd, spentUsd }. Calls stop once spentUsd reaches limitUsd.
 // The budget is updated in place with each call's cost.
+// The reply is a JSON array of strings, possibly with prose around it. Try each
+// '[' that opens a quoted string and each ']' after it, and keep the first slice
+// that parses to an array of strings. Titles may contain brackets.
+function parseAnswers(text) {
+  for (let start = text.indexOf('["'); start !== -1; start = text.indexOf('["', start + 1)) {
+    for (let end = text.indexOf(']', start); end !== -1; end = text.indexOf(']', end + 1)) {
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1));
+        if (Array.isArray(parsed)) {
+          return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+        }
+      } catch (err) {
+        // not a complete array here; try a longer slice
+      }
+    }
+  }
+  return [];
+}
+
 async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
   const key = `${MODEL}:${prompt}`;
   if (llmMemo.has(key)) return llmMemo.get(key);
@@ -49,16 +68,18 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
     const data = await res.json();
     budget.spentUsd += costUsd(data.usage || {});
     const text = data.content.find((b) => b.type === 'text')?.text || '[]';
-    const match = text.match(/\[\s*"[\s\S]*?\]/);
-    const parsed = match ? JSON.parse(match[0]) : [];
-    return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+    return parseAnswers(text);
   })();
   const MIN_ANSWERS = 10;
   const load = (async () => {
     const first = await requestAnswers();
-    if (first.length >= MIN_ANSWERS) return first;
-    const second = await requestAnswers();
-    return second.length > first.length ? second : first;
+    if (first.length >= MIN_ANSWERS || budget.spentUsd >= budget.limitUsd) return first;
+    try {
+      const second = await requestAnswers();
+      return second.length > first.length ? second : first;
+    } catch (err) {
+      return first;
+    }
   })();
   llmMemo.set(key, load.catch((err) => { console.warn("krillionite: model proposals failed", err.message); return []; }));
   return llmMemo.get(key);

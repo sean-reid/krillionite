@@ -8,7 +8,8 @@ function lettersOnly(text) {
   return text.toLowerCase().replace(/[^a-z]/g, '');
 }
 
-function satisfies(prompt, answer) {
+function satisfies(rawPrompt, answer) {
+  const prompt = rawPrompt.replace(/[\u2018\u2019]/g, "'");
   const letters = lettersOnly(answer);
   if (letters.length === 0) return false;
 
@@ -24,7 +25,7 @@ function satisfies(prompt, answer) {
   const contains = prompt.match(/(?<!not |n't )contains? (?:the )?letter ([a-z])\b/i);
   if (contains && !letters.includes(contains[1].toLowerCase())) return false;
 
-  const count = prompt.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) ([a-z])s\b/i);
+  const count = prompt.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) ([A-Z])s\b/);
   if (count) {
     const wanted = /^\d+$/.test(count[1]) ? Number(count[1]) : NUMBER_WORDS[count[1].toLowerCase()];
     const letter = count[2].toLowerCase();
