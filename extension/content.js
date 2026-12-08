@@ -143,7 +143,8 @@ async function solveCurrentPrompt(log) {
 function panel() {
   const box = document.createElement('div');
   box.id = 'krillionite-panel';
-  box.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;background:#0b1620;color:#9fe;font:12px monospace;padding:8px;border:1px solid #39f;max-width:320px;';
+  box.popover = 'manual';
+  box.style.cssText = 'position:fixed;inset:auto 12px 12px auto;margin:0;z-index:2147483647;background:#0b1620;color:#9fe;font:12px monospace;padding:8px;border:1px solid #39f;max-width:320px;';
   const button = document.createElement('button');
   button.textContent = 'Solve prompt';
   button.style.cssText = 'display:block;width:100%;margin-bottom:6px;';
@@ -151,6 +152,17 @@ function panel() {
   out.style.cssText = 'margin:0;white-space:pre-wrap;max-height:200px;overflow:auto;';
   box.append(button, out);
   document.body.append(box);
+  if (box.showPopover) {
+    const promote = () => {
+      if (box.matches(':popover-open')) box.hidePopover();
+      box.showPopover();
+    };
+    promote();
+    document.addEventListener('toggle', (e) => {
+      if (e.target !== box && e.newState === 'open') promote();
+    }, true);
+    new MutationObserver(promote).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  }
   const log = (line) => { out.textContent += `${line}\n`; };
   button.addEventListener('click', async () => {
     button.disabled = true;
