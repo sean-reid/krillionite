@@ -27,13 +27,17 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// Resolves 'accepted' when the prompt counter advances, 'rejected' when the
-// game shows its "try again" message for this exact answer, else 'timeout'.
-async function outcome(before, answer) {
+// The game reveals an accepted answer as "ANSWER" with its tier and waits for
+// DESCEND, so the reveal is the acceptance signal. A rejection shows the answer
+// with "try again". Resolves 'accepted', 'rejected', or 'timeout'.
+async function outcome(answer) {
+  const revealed = `\u201c${answer.toUpperCase()}\u201d`;
+  const quoted = `\u201c${answer}\u201d`;
   const deadline = Date.now() + ANSWER_WAIT_MS;
   while (Date.now() < deadline) {
-    if (text(adapter.number) !== before) return 'accepted';
-    if (document.body.innerText.includes('try again') && document.body.innerText.includes(answer)) return 'rejected';
+    const body = document.body.innerText;
+    if (body.includes(revealed)) return 'accepted';
+    if (body.includes('try again') && body.includes(quoted)) return 'rejected';
     await wait(POLL_MS);
   }
   return 'timeout';
@@ -51,7 +55,7 @@ async function solveCurrentPrompt(log) {
     const before = text(adapter.number);
     setInput(input, answer);
     submit.click();
-    const result = await outcome(before, answer);
+    const result = await outcome(answer);
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') return answer;
     if (text(adapter.number) !== before) return answer;
