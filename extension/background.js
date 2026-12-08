@@ -33,7 +33,11 @@ async function ladderCandidates(prompt) {
   const start = await serialised(readSpend);
   const budget = { limitUsd: L.DEFAULT_LIMIT_USD, spentUsd: start };
   try {
-    return await C.modelCandidates(prompt, S, P, (p, pool) => L.chooseAnswers(p, pool, key, budget), 25);
+    const models = {
+      choose: (p, pool) => L.chooseAnswers(p, pool, key, budget),
+      propose: (p) => L.proposeAnswers(p, key, budget),
+    };
+    return await C.modelCandidates(prompt, S, P, models, 25);
   } finally {
     const delta = budget.spentUsd - start;
     if (delta > 0) await serialised(() => addSpend(delta));

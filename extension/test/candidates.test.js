@@ -6,11 +6,11 @@ const P = require('../solver.js');
 test('model choices outside the rule-passing pool are dropped', async () => {
   const S = {
     listArticleMembers: async () => [],
-    wikidataClassMembers: async () => ['Kiribati', 'Greece', 'Tuvalu', 'Chile'],
+    wikidataClassMembers: async () => ['Kiribati', 'Greece', 'Chile', 'Niue', 'Belize', 'Suriname', 'Mozambique', 'Ukraine', 'France', 'Singapore', 'Zimbabwe', 'Cape Verde'],
     sitelinkCounts: async (titles) => Object.fromEntries(titles.map((t, i) => [t, 10 + i])),
   };
-  const choose = async () => ['Kiribati', 'Greece', 'Atlantis', 'Chile'];
-  const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, choose, 10);
+  const models = { choose: async () => ['Kiribati', 'Greece', 'Atlantis', 'Chile'], propose: async () => [] };
+  const got = await modelCandidates('Name a country whose English name ends in the letter E', S, P, models, 10);
   assert.deepEqual(got.sort(), ['Chile', 'Greece']);
 });
 

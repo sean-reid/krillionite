@@ -73,15 +73,27 @@ async function classTopUp(prompt, S, P) {
 const MIN_EDITIONS = 5;
 const POOL_FOR_MODEL = 80;
 
-async function modelCandidates(prompt, S, P, choose, limit = 12) {
+const MIN_POOL_FOR_CHOICE = 10;
+
+// Pool first: rule-passing, notable Wikipedia articles from the sources, and the
+// model chooses among them, so it cannot add titles. When the sources have too
+// few, the model proposes answers instead, and Wikipedia confirms each one.
+async function modelCandidates(prompt, S, P, models, limit = 12) {
   const pool = await classTopUp(prompt, S, P);
-  if (pool.length === 0) return [];
   const editions = await S.sitelinkCounts(pool);
   const notable = pool
     .filter((t) => editions[t] != null && editions[t] >= MIN_EDITIONS)
     .sort((a, b) => editions[b] - editions[a])
     .slice(0, POOL_FOR_MODEL);
-  const chosen = keepRuleAnswers(prompt, await choose(prompt, notable)).filter((t) => notable.includes(t));
+  let chosen;
+  if (notable.length >= MIN_POOL_FOR_CHOICE) {
+    chosen = keepRuleAnswers(prompt, await models.choose(prompt, notable)).filter((t) => notable.includes(t));
+  } else {
+    const proposals = keepRuleAnswers(prompt, [...new Set(await models.propose(prompt))]);
+    const confirmed = await S.sitelinkCounts(proposals);
+    chosen = proposals.filter((t) => confirmed[t] != null);
+    for (const t of chosen) editions[t] = confirmed[t];
+  }
   const pages = chosen.map((title) => ({ title, trusted: true }));
   return P.rankCandidates(prompt, pages, editions).slice(0, limit);
 }
