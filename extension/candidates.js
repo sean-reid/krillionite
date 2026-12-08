@@ -95,7 +95,8 @@ async function modelCandidates(prompt, S, P, models, limit = 12) {
   const confirmed = proposals.length ? await S.sitelinkCounts(proposals) : {};
   const fromModel = proposals.filter((t) => confirmed[t] != null);
   for (const t of fromModel) editions[t] = confirmed[t];
-  const chosen = [...new Set([...fromPool, ...fromModel])];
+  const merged = [...new Set([...fromPool, ...fromModel])];
+  const chosen = models.verify ? await models.verify(prompt, merged) : merged;
   const pages = chosen.map((title) => ({ title, trusted: true }));
   return P.rankCandidates(prompt, pages, editions).slice(0, limit);
 }

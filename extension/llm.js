@@ -17,6 +17,11 @@ answer scores the most. You are given candidate Wikipedia titles. Choose up to 2
 answer the prompt, preferring the least well-known. Use only titles from the list, exactly as written.
 Reply with only a JSON array of strings.`;
 
+const VERIFY_INSTRUCTIONS = `You check answers to a trivia prompt. You are given the prompt and candidate titles.
+Keep only the titles that plausibly answer the prompt as its wording means: the right kind of thing,
+in the right sense. Drop titles that fit the letters but not the meaning. Use only titles from the
+list, exactly as written. Reply with only a JSON array of strings.`;
+
 // Unverified: taken from a third-party report of Haiku 5.5 pricing, not Anthropic's
 // price list. Check the price list before relying on the cap.
 const PRICE_PER_MTOK = { input: 0.10, output: 0.50 };
@@ -96,6 +101,21 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
   return llmMemo.get(key);
 }
 
+// Keeps only the candidates that plausibly fit the prompt's meaning. Like the
+// choice step, it cannot add titles.
+async function verifyAnswers(prompt, candidates, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
+  if (candidates.length === 0 || budget.spentUsd >= budget.limitUsd) return candidates;
+  const allowed = new Set(candidates);
+  const user = `Prompt: ${prompt}\n\nCandidate titles:\n${JSON.stringify(candidates)}`;
+  try {
+    const kept = await askModel({ system: VERIFY_INSTRUCTIONS, user, apiKey, budget, prompt });
+    return kept.filter((t) => allowed.has(t));
+  } catch (err) {
+    console.warn('krillionite: plausibility check failed', err.message);
+    return candidates;
+  }
+}
+
 // Chooses from a pool of Wikipedia titles that the sources already filtered. The
 // model cannot add titles: any reply item outside the pool is dropped.
 async function chooseAnswers(prompt, pool, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
@@ -111,6 +131,6 @@ async function chooseAnswers(prompt, pool, apiKey, budget = { limitUsd: DEFAULT_
   }
 }
 
-const llmApi = { proposeAnswers, chooseAnswers, costUsd, MODEL, INSTRUCTIONS, CHOOSE_INSTRUCTIONS, PRICE_PER_MTOK, DEFAULT_LIMIT_USD };
+const llmApi = { proposeAnswers, chooseAnswers, verifyAnswers, costUsd, MODEL, INSTRUCTIONS, CHOOSE_INSTRUCTIONS, PRICE_PER_MTOK, DEFAULT_LIMIT_USD };
 if (typeof module !== 'undefined') module.exports = llmApi;
 if (typeof self !== 'undefined') self.KrillionLLM = llmApi;

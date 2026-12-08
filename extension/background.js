@@ -36,6 +36,7 @@ async function ladderCandidates(prompt) {
     const models = {
       choose: (p, pool) => L.chooseAnswers(p, pool, key, budget),
       propose: (p) => L.proposeAnswers(p, key, budget),
+      verify: (p, list) => L.verifyAnswers(p, list, key, budget),
     };
     return await C.modelCandidates(prompt, S, P, models, 25);
   } finally {
