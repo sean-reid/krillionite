@@ -111,14 +111,43 @@ async function outcome(answer, before, baseline) {
   return 'timeout';
 }
 
+function nextPromptButton() {
+  return buttonByText(/next prompt|descend/i);
+}
+
+// The page is ready when the prompt and the answer box are both on screen. After
+// an accepted answer the answer box is hidden until the next prompt is opened, so
+// this presses that button and waits for the prompt to load.
+async function waitForReadyPrompt(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const next = nextPromptButton();
+    if (next) {
+      next.click();
+      await wait(POLL_MS * 5);
+      continue;
+    }
+    const promptText = text(adapter.prompt());
+    if (promptText && visible(adapter.input()) && adapter.submit()) return promptText;
+    await wait(POLL_MS);
+  }
+  return '';
+}
+
 async function solveCurrentPrompt(log) {
-  const prompt = text(adapter.prompt());
-  if (!prompt) return log('no prompt on screen');
+  const prompt = await waitForReadyPrompt();
+  if (!prompt) return log('no ready prompt on screen');
   const reply = await chrome.runtime.sendMessage({ type: 'candidates', prompt });
+  if (!reply) return log('no reply from the solver; reload the extension');
   if (reply.error) log(`solver error: ${reply.error}`);
   log(`"${prompt}": ${reply.candidates.length} candidates`);
-  const input = adapter.input();
-  const submit = adapter.submit();
+  let input = adapter.input();
+  let submit = adapter.submit();
+  if (!input || !submit) {
+    await waitForReadyPrompt();
+    input = adapter.input();
+    submit = adapter.submit();
+  }
   if (!input || !submit) return log('no answer box or submit button found');
   const limit = adapter.singleAnswer ? 1 : MAX_TRIES;
   for (const [i, answer] of reply.candidates.slice(0, limit).entries()) {
@@ -144,12 +173,12 @@ function panel() {
   const box = document.createElement('div');
   box.id = 'krillionite-panel';
   box.popover = 'manual';
-  box.style.cssText = 'position:fixed;inset:auto 12px 12px auto;margin:0;z-index:2147483647;background:#0b1620;color:#9fe;font:12px monospace;padding:8px;border:1px solid #39f;max-width:320px;';
+  box.style.cssText = 'position:fixed;inset:auto 12px 12px auto;margin:0;z-index:2147483647;display:flex;flex-direction:column;box-sizing:border-box;max-height:calc(100vh - 24px);background:#0b1620;color:#9fe;font:12px monospace;padding:8px;border:1px solid #39f;max-width:320px;';
   const button = document.createElement('button');
   button.textContent = 'Solve prompt';
-  button.style.cssText = 'display:block;width:100%;margin-bottom:6px;';
+  button.style.cssText = 'display:block;flex:none;width:100%;min-height:30px;margin-bottom:6px;';
   const out = document.createElement('pre');
-  out.style.cssText = 'margin:0;white-space:pre-wrap;max-height:200px;overflow:auto;';
+  out.style.cssText = 'margin:0;white-space:pre-wrap;flex:1 1 auto;min-height:0;max-height:200px;overflow:auto;';
   box.append(button, out);
   document.body.append(box);
   if (box.showPopover) {
