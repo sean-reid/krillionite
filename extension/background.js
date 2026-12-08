@@ -7,23 +7,37 @@ async function savedKey() {
   return typeof apiKey === 'string' && apiKey.trim() ? apiKey.trim() : null;
 }
 
-// Model spend persists across runs until the options page resets it.
-async function loadBudget() {
-  const { KrillionLLM: L } = self;
+// Spend lives in storage and is changed only through one queue, so overlapping
+// runs add their own cost instead of overwriting each other's totals.
+let spendQueue = Promise.resolve();
+function serialised(task) {
+  const run = spendQueue.then(task);
+  spendQueue = run.catch(() => {});
+  return run;
+}
+
+async function readSpend() {
   const { spentUsd } = await chrome.storage.local.get('spentUsd');
-  return { limitUsd: L.DEFAULT_LIMIT_USD, spentUsd: typeof spentUsd === 'number' ? spentUsd : 0 };
+  return typeof spentUsd === 'number' ? spentUsd : 0;
+}
+
+async function addSpend(delta) {
+  const now = await readSpend();
+  await chrome.storage.local.set({ spentUsd: now + delta });
 }
 
 async function ladderCandidates(prompt) {
   const key = await savedKey();
   const { KrillionSolver: P, KrillionSources: S, KrillionCandidates: C, KrillionLLM: L } = self;
-  if (key) {
-    const budget = await loadBudget();
-    const candidates = await C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key, budget), 12);
-    await chrome.storage.local.set({ spentUsd: budget.spentUsd });
-    return candidates;
+  if (!key) return C.candidatesFor(prompt, S, P, 12);
+  const start = await serialised(readSpend);
+  const budget = { limitUsd: L.DEFAULT_LIMIT_USD, spentUsd: start };
+  try {
+    return await C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key, budget), 12);
+  } finally {
+    const delta = budget.spentUsd - start;
+    if (delta > 0) await serialised(() => addSpend(delta));
   }
-  return C.candidatesFor(prompt, S, P, 12);
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

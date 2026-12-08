@@ -14,7 +14,8 @@ async function refresh() {
 async function refreshSpend() {
   const { spentUsd } = await chrome.storage.local.get('spentUsd');
   const spent = typeof spentUsd === 'number' ? spentUsd : 0;
-  spend.textContent = `Model spend so far: $${spent.toFixed(4)} of $1.00 per game. Price is unverified.`;
+  const limit = KrillionLLM.DEFAULT_LIMIT_USD.toFixed(2);
+  spend.textContent = `Model spend so far: $${spent.toFixed(4)} of $${limit} per game. Price is unverified.`;
 }
 
 document.getElementById('save').addEventListener('click', async () => {
