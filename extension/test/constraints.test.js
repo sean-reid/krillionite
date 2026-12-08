@@ -49,7 +49,7 @@ test('letter count rule ignores ordinary words that look like it', () => {
 });
 
 test('curly apostrophes do not disable the does-not-contain rule', () => {
-  const q = 'Name a fruit that doesn’t contain the letter A';
+  const q = 'Name a fruit that doesn\u2019t contain the letter A';
   assert.equal(satisfies(q, 'Lemon'), true);
   assert.equal(satisfies(q, 'Apple'), false);
 });
