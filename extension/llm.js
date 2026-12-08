@@ -6,9 +6,11 @@ const MODEL = 'claude-haiku-5-5';
 const API = 'https://api.anthropic.com/v1/messages';
 const llmMemo = new Map();
 
-const INSTRUCTIONS = `You answer trivia prompts from a daily game. Give 15 distinct answers that are
-correct for the prompt, ordered from most common to most obscure. Each answer must be the name of a
-single English Wikipedia article. Reply with only a JSON array of strings.`;
+const INSTRUCTIONS = `You answer trivia prompts from a daily game, where the rarest correct answer scores
+the most. Give 25 distinct answers that are correct for the prompt. Most of them should be obscure:
+specialised, regional or technical answers that a typical player would not name first, and not the
+famous examples. Each answer must be the exact title of an English Wikipedia article. Reply with
+only a JSON array of strings.`;
 
 async function proposeAnswers(prompt, apiKey) {
   const key = `${MODEL}:${prompt}`;
@@ -24,7 +26,7 @@ async function proposeAnswers(prompt, apiKey) {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 6000,
         system: INSTRUCTIONS,
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -36,7 +38,7 @@ async function proposeAnswers(prompt, apiKey) {
     const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
     return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
   })();
-  llmMemo.set(key, load.catch(() => []));
+  llmMemo.set(key, load.catch((err) => { console.warn("krillionite: model proposals failed", err.message); return []; }));
   return llmMemo.get(key);
 }
 
