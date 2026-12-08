@@ -9,7 +9,7 @@ const llmMemo = new Map();
 const INSTRUCTIONS = `You answer trivia prompts from a daily game, where the rarest correct answer scores
 the most. Give 25 distinct answers that are correct for the prompt. Most of them should be obscure:
 specialised, regional or technical answers that a typical player would not name first, and not the
-famous examples. Each answer must be the exact title of an English Wikipedia article. Reply with
+famous examples. Every answer must satisfy every letter and length rule in the prompt. Each answer must be the exact title of an English Wikipedia article. Reply with
 only a JSON array of strings.`;
 
 // Unverified: taken from a third-party report of Haiku 5.5 pricing, not Anthropic's
@@ -23,11 +23,30 @@ function costUsd(usage) {
 
 // budget: { limitUsd, spentUsd }. Calls stop once spentUsd reaches limitUsd.
 // The budget is updated in place with each call's cost.
+// The reply is a JSON array of strings, possibly with prose around it. Try each
+// '[' that opens a quoted string and each ']' after it, and keep the first slice
+// that parses to an array of strings. Titles may contain brackets.
+function parseAnswers(text) {
+  for (let start = text.indexOf('["'); start !== -1; start = text.indexOf('["', start + 1)) {
+    for (let end = text.indexOf(']', start); end !== -1; end = text.indexOf(']', end + 1)) {
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1));
+        if (Array.isArray(parsed)) {
+          return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+        }
+      } catch (err) {
+        // not a complete array here; try a longer slice
+      }
+    }
+  }
+  return [];
+}
+
 async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT_USD, spentUsd: 0 }) {
   const key = `${MODEL}:${prompt}`;
   if (llmMemo.has(key)) return llmMemo.get(key);
   if (budget.spentUsd >= budget.limitUsd) return [];
-  const load = (async () => {
+  const requestAnswers = () => (async () => {
     const res = await fetch(API, {
       method: 'POST',
       headers: {
@@ -49,8 +68,18 @@ async function proposeAnswers(prompt, apiKey, budget = { limitUsd: DEFAULT_LIMIT
     const data = await res.json();
     budget.spentUsd += costUsd(data.usage || {});
     const text = data.content.find((b) => b.type === 'text')?.text || '[]';
-    const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
-    return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+    return parseAnswers(text);
+  })();
+  const MIN_ANSWERS = 10;
+  const load = (async () => {
+    const first = await requestAnswers();
+    if (first.length >= MIN_ANSWERS || budget.spentUsd >= budget.limitUsd) return first;
+    try {
+      const second = await requestAnswers();
+      return second.length > first.length ? second : first;
+    } catch (err) {
+      return first;
+    }
   })();
   llmMemo.set(key, load.catch((err) => { console.warn("krillionite: model proposals failed", err.message); return []; }));
   return llmMemo.get(key);

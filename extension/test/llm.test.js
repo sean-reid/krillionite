@@ -41,7 +41,8 @@ test('costs a reply from its reported token usage', () => {
 });
 
 test('adds each reply cost to the budget', async () => {
-  stubFetch({ content: [{ type: 'text', text: '["Ibex"]' }], usage: { input_tokens: 1000000, output_tokens: 0 } });
+  const ten = JSON.stringify(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10']);
+  stubFetch({ content: [{ type: 'text', text: ten }], usage: { input_tokens: 1000000, output_tokens: 0 } });
   const budget = { limitUsd: 1, spentUsd: 0 };
   await proposeAnswers('budget add prompt', 'k', budget);
   assert.equal(budget.spentUsd, require('../llm.js').PRICE_PER_MTOK.input);
@@ -53,4 +54,54 @@ test('makes no call once the budget is spent', async () => {
   const got = await proposeAnswers('spent prompt', 'k', { limitUsd: 1, spentUsd: 1 });
   assert.deepEqual(got, []);
   assert.equal(called, false);
+});
+
+test('model instructions require every letter and length rule to hold', () => {
+  assert.match(INSTRUCTIONS, /letter and length rule/);
+});
+
+test('takes the answer array when the reply has prose around it', async () => {
+  stubFetch({ content: [{ type: 'text', text: 'Here are answers [see notes]: ["Greece", "Chile"] and more [x].' }] });
+  assert.deepEqual(await proposeAnswers('prose around prompt', 'k'), ['Greece', 'Chile']);
+});
+
+function stubSequence(replies) {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    const reply = replies[Math.min(calls.length - 1, replies.length - 1)];
+    if (reply instanceof Error) throw reply;
+    return { ok: true, status: 200, json: async () => reply };
+  };
+  return calls;
+}
+
+const answers = (n, tag) => Array.from({ length: n }, (_, i) => `${tag}${i}`);
+const textReply = (list, usage = { input_tokens: 0, output_tokens: 0 }) => ({ content: [{ type: 'text', text: JSON.stringify(list) }], usage });
+
+test('retries once when the first list is short and keeps the longer list', async () => {
+  const calls = stubSequence([textReply(answers(3, 'a')), textReply(answers(12, 'b'))]);
+  const got = await proposeAnswers('retry longer prompt', 'k');
+  assert.equal(calls.length, 2);
+  assert.equal(got.length, 12);
+});
+
+test('keeps the first list when the retry fails', async () => {
+  const calls = stubSequence([textReply(answers(8, 'a')), new Error('network down')]);
+  const got = await proposeAnswers('retry failure prompt', 'k');
+  assert.equal(calls.length, 2);
+  assert.equal(got.length, 8);
+});
+
+test('does not retry once the budget is spent', async () => {
+  const budget = { limitUsd: 1, spentUsd: 0 };
+  const calls = stubSequence([textReply(answers(3, 'a'), { input_tokens: 1000000, output_tokens: 0 })]);
+  budget.limitUsd = 0.05;
+  await proposeAnswers('budget retry prompt', 'k', budget);
+  assert.equal(calls.length, 1);
+});
+
+test('keeps titles that contain brackets', async () => {
+  stubFetch({ content: [{ type: 'text', text: '["Foo [bar]", "Baz"]' }] });
+  assert.deepEqual(await proposeAnswers('bracket title prompt', 'k'), ['Foo [bar]', 'Baz']);
 });

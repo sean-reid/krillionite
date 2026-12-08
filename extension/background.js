@@ -1,4 +1,4 @@
-importScripts('solver.js', 'sources.js', 'candidates.js', 'llm.js');
+importScripts('solver.js', 'sources.js', 'constraints.js', 'candidates.js', 'llm.js');
 
 // The key is read per request so that saving it in the options page takes
 // effect without reloading the extension.

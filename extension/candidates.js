@@ -45,7 +45,8 @@ async function candidatesFor(prompt, S, P, limit = 12) {
 // Model-first: the model proposes answers, and only proposals that resolve to
 // an English Wikipedia article survive. Those are ranked by sitelink count.
 async function modelCandidates(prompt, S, P, propose, limit = 12) {
-  const proposals = [...new Set(await propose(prompt))];
+  const constraints = typeof require !== 'undefined' ? require('./constraints.js') : self.KrillionConstraints;
+  const proposals = [...new Set(await propose(prompt))].filter((t) => constraints.satisfies(prompt, t));
   if (proposals.length === 0) return [];
   const editions = await S.sitelinkCounts(proposals);
   const pages = proposals
