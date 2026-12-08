@@ -152,7 +152,17 @@ function panel() {
   out.style.cssText = 'margin:0;white-space:pre-wrap;max-height:200px;overflow:auto;';
   box.append(button, out);
   document.body.append(box);
-  if (box.showPopover) box.showPopover();
+  if (box.showPopover) {
+    const promote = () => {
+      if (box.matches(':popover-open')) box.hidePopover();
+      box.showPopover();
+    };
+    promote();
+    document.addEventListener('toggle', (e) => {
+      if (e.target !== box && e.newState === 'open') promote();
+    }, true);
+    new MutationObserver(promote).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  }
   const log = (line) => { out.textContent += `${line}\n`; };
   button.addEventListener('click', async () => {
     button.disabled = true;
