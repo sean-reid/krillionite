@@ -1,21 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
-      <stop offset="0" stop-color="#12331f"/>
-      <stop offset="1" stop-color="#050d08"/>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#17402a"/>
+      <stop offset="0.6" stop-color="#0b1f14"/>
+      <stop offset="1" stop-color="#040b07"/>
     </radialGradient>
     <linearGradient id="shardLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d7ffe0"/>
-      <stop offset="1" stop-color="#37e884"/>
+      <stop offset="0" stop-color="#7fe0a4"/>
+      <stop offset="0.5" stop-color="#1f9a59"/>
+      <stop offset="1" stop-color="#0a5130"/>
     </linearGradient>
-    <linearGradient id="shardDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1fb861"/>
-      <stop offset="1" stop-color="#07421f"/>
+    <linearGradient id="shardDark" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#137a45"/>
+      <stop offset="1" stop-color="#031d10"/>
     </linearGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+    <linearGradient id="shrimp" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9ffe4"/>
+      <stop offset="0.45" stop-color="#7dffa6"/>
+      <stop offset="1" stop-color="#2fd977"/>
+    </linearGradient>
+    <filter id="halo" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="wide"/>
+      <feColorMatrix in="wide" type="matrix" values="0 0 0 0 0.45  0 0 0 0 1  0 0 0 0 0.6  0 0 0 0.9 0" result="tint"/>
       <feMerge>
-        <feMergeNode in="blur"/>
+        <feMergeNode in="tint"/>
         <feMergeNode in="SourceGraphic"/>
       </feMerge>
     </filter>
@@ -23,43 +31,56 @@
 
   <rect width="128" height="128" rx="26" fill="url(#bg)"/>
 
-  <!-- kryptonite-style shards, behind the shrimp: each is a light and a dark facet -->
-  <g>
-    <polygon points="14,118 22,86 34,96" fill="url(#shardDark)"/>
-    <polygon points="14,118 34,96 40,118" fill="url(#shardLight)"/>
-    <polygon points="40,118 50,66 62,84 66,118" fill="url(#shardDark)"/>
-    <polygon points="50,66 62,84 60,118 40,118" fill="url(#shardLight)"/>
-    <polygon points="64,118 78,40 92,72 96,118" fill="url(#shardDark)"/>
-    <polygon points="78,40 92,72 86,118 64,118" fill="url(#shardLight)"/>
-    <polygon points="92,118 104,78 116,96 118,118" fill="url(#shardDark)"/>
-    <polygon points="104,78 116,96 114,118 92,118" fill="url(#shardLight)"/>
+  <!-- kryptonite shards, behind -->
+  <g stroke="#d6ffe2" stroke-opacity="0.35" stroke-width="0.8" stroke-linejoin="round">
+    <polygon points="12,122 20,84 34,98" fill="url(#shardDark)"/>
+    <polygon points="12,122 34,98 40,122" fill="url(#shardLight)"/>
+    <polygon points="38,122 48,58 62,82 68,122" fill="url(#shardDark)"/>
+    <polygon points="48,58 62,82 58,122 38,122" fill="url(#shardLight)"/>
+    <polygon points="62,122 80,30 94,70 100,122" fill="url(#shardDark)"/>
+    <polygon points="80,30 94,70 88,122 62,122" fill="url(#shardLight)"/>
+    <polygon points="94,122 106,76 120,98 122,122" fill="url(#shardDark)"/>
+    <polygon points="106,76 120,98 116,122 94,122" fill="url(#shardLight)"/>
+  </g>
+  <g stroke="#f0fff5" stroke-opacity="0.55" stroke-width="1" fill="none">
+    <path d="M80 30 L88 122"/>
+    <path d="M48 58 L58 122"/>
   </g>
 
-  <!-- shrimp, glowing, in front -->
-  <g filter="url(#glow)" fill="none" stroke-linecap="round">
+  <!-- shrimp, in front, with a glow -->
+  <g filter="url(#halo)">
     <!-- antennae -->
-    <path d="M98 34 Q106 16 118 10" stroke="#b6ffc2" stroke-width="2"/>
-    <path d="M94 30 Q96 14 106 6" stroke="#b6ffc2" stroke-width="2"/>
+    <path d="M100 38 Q110 22 122 16" stroke="#c9ffd6" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M96 34 Q100 16 112 6" stroke="#c9ffd6" stroke-width="1.6" fill="none" stroke-linecap="round"/>
     <!-- legs -->
-    <path d="M66 52 L58 62 M58 60 L50 70 M50 68 L46 78" stroke="#8dffa8" stroke-width="2.2"/>
+    <path d="M70 58 L62 70 M62 66 L54 76 M54 74 L48 84" stroke="#8cffb0" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <!-- body: tapering segments along a curved spine -->
+    <g fill="url(#shrimp)" stroke="#06331a" stroke-width="1.6">
+      <circle cx="92" cy="44" r="13"/>
+      <circle cx="76" cy="45" r="12"/>
+      <circle cx="63" cy="52" r="10.5"/>
+      <circle cx="52" cy="66" r="9"/>
+      <circle cx="44" cy="80" r="7.5"/>
+    </g>
+    <!-- fan tail: five plates -->
+    <g fill="#7dffa6" stroke="#06331a" stroke-width="1.4" stroke-linejoin="round">
+      <path d="M44 82 L30 92 L34 104 Z"/>
+      <path d="M44 82 L26 96 L24 110 Z"/>
+      <path d="M44 84 L30 108 L42 110 Z"/>
+      <path d="M46 86 L38 112 L50 110 Z"/>
+      <path d="M48 86 L50 110 L58 104 Z"/>
+    </g>
+    <!-- rostrum -->
+    <path d="M102 42 L112 46 L102 48 Z" fill="#c9ffd6"/>
   </g>
-  <g filter="url(#glow)" fill="#7dffa0">
-    <!-- segmented body, head to tail, arcing down and back -->
-    <ellipse cx="88" cy="44" rx="12" ry="11"/>
-    <ellipse cx="74" cy="50" rx="10" ry="9"/>
-    <ellipse cx="62" cy="60" rx="9" ry="8"/>
-    <ellipse cx="52" cy="72" rx="8" ry="7"/>
-    <ellipse cx="44" cy="82" rx="6.5" ry="5.5"/>
-    <!-- tail fan -->
-    <path d="M42 84 L28 88 L30 98 L22 110 L40 104 L48 96 Z"/>
+  <!-- segment seams and rim light -->
+  <g fill="none" stroke="#2a8f55" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round">
+    <path d="M82 36 Q84 44 82 52"/>
+    <path d="M70 40 Q72 48 69 58"/>
+    <path d="M59 50 Q61 58 58 66"/>
   </g>
-  <!-- segment rings for the shrimp body -->
-  <g fill="none" stroke="#e6fff0" stroke-opacity="0.55" stroke-width="1.2">
-    <path d="M80 40 Q82 50 79 56"/>
-    <path d="M68 50 Q70 60 66 66"/>
-    <path d="M57 62 Q59 72 54 78"/>
-  </g>
+  <path d="M84 30 Q96 26 104 34" fill="none" stroke="#f4fff8" stroke-opacity="0.7" stroke-width="1.6" stroke-linecap="round"/>
   <!-- eye -->
-  <circle cx="92" cy="40" r="3" fill="#062010"/>
-  <circle cx="93" cy="39" r="1" fill="#ffffff"/>
+  <circle cx="98" cy="40" r="3.2" fill="#052012"/>
+  <circle cx="99.2" cy="38.8" r="1.1" fill="#ffffff"/>
 </svg>
