@@ -127,8 +127,9 @@ async function solveCurrentPrompt(log) {
     submit.click();
     let result = await outcome(answer, before, baseline);
     if (result === 'retry') {
+      const retryBaseline = bodyText();
       submit.click();
-      result = await outcome(answer, before, baseline);
+      result = await outcome(answer, before, retryBaseline);
     }
     log(`  ${i + 1}. ${answer}: ${result}`);
     if (result === 'accepted') return answer;
