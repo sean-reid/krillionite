@@ -24,7 +24,7 @@ async function proposeAnswers(prompt, apiKey) {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 6000,
         system: INSTRUCTIONS,
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -36,7 +36,7 @@ async function proposeAnswers(prompt, apiKey) {
     const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
     return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
   })();
-  llmMemo.set(key, load.catch(() => []));
+  llmMemo.set(key, load.catch((err) => { console.warn("krillionite: model proposals failed", err.message); return []; }));
   return llmMemo.get(key);
 }
 
