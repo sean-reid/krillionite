@@ -53,3 +53,8 @@ test('curly apostrophes do not disable the does-not-contain rule', () => {
   assert.equal(satisfies(q, 'Lemon'), true);
   assert.equal(satisfies(q, 'Apple'), false);
 });
+
+test('accented letters count as their base letter', () => {
+  assert.equal(satisfies('Name a country whose English name ends in the letter E', 'Caf\u00e9'), true);
+  assert.equal(satisfies('Name a country whose English name ends in the letter E', 'Cura\u00e7ao'), false);
+});
