@@ -1,0 +1,45 @@
+// Candidate source that asks a small Claude model for answers to a prompt.
+// Each answer is only kept if it resolves to a real English Wikipedia article,
+// so the model proposes and Wikipedia confirms. Results are memoised per prompt.
+
+const MODEL = 'claude-haiku-5-5';
+const API = 'https://api.anthropic.com/v1/messages';
+const llmMemo = new Map();
+
+const INSTRUCTIONS = `You answer trivia prompts from a daily game. Give 15 distinct answers that are
+correct for the prompt, ordered from most common to most obscure. Each answer must be the name of a
+single English Wikipedia article. Reply with only a JSON array of strings.`;
+
+async function proposeAnswers(prompt, apiKey) {
+  const key = `${MODEL}:${prompt}`;
+  if (llmMemo.has(key)) return llmMemo.get(key);
+  const load = (async () => {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 2000,
+        system: INSTRUCTIONS,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`model ${res.status}`);
+    const data = await res.json();
+    const text = data.content.find((b) => b.type === 'text')?.text || '[]';
+    const parsed = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+    return parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim());
+  })();
+  llmMemo.set(key, load.catch(() => []));
+  return llmMemo.get(key);
+}
+
+const llmApi = { proposeAnswers, MODEL, INSTRUCTIONS };
+if (typeof module !== 'undefined') module.exports = llmApi;
+if (typeof self !== 'undefined') self.KrillionLLM = llmApi;

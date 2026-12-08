@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Krillionite options</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 24px; max-width: 520px; color: #123; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    input { width: 100%; box-sizing: border-box; padding: 8px; font: 14px monospace; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button { padding: 8px 14px; }
+    #status { margin-top: 12px; min-height: 1.2em; }
+    p.note { color: #456; font-size: 13px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <h1>Krillionite</h1>
+  <label for="key">Anthropic API key</label>
+  <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+  <div class="row">
+    <button id="save">Save key</button>
+    <button id="clear">Remove key</button>
+  </div>
+  <div id="status" role="status"></div>
+  <p class="note">
+    The key is stored in this browser profile only (chrome.storage.local). It is never written to the repository
+    and is not shown again after saving. Without a key, Krillionite falls back to Wikipedia-only candidates.
+  </p>
+  <script src="options.js"></script>
+</body>
+</html>

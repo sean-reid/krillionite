@@ -35,20 +35,22 @@ function relevance(prompt, title, lead) {
   return hits / wanted.length;
 }
 
-// Ordered answer ladder: most obscure first. Candidates without a known,
-// non-zero pageview figure go last, because "no data" is not evidence of
+// Ordered answer ladder, most obscure first. `pages` are {title, lead, trusted};
+// a trusted page came from a list or class and skips the lead check. `editions`
+// maps title to a count of language editions (fewer means more obscure).
+// Pages without a count go last, because missing data is not evidence of
 // obscurity.
-function rankCandidates(prompt, pages, views, floor = RELEVANCE_FLOOR) {
+function rankCandidates(prompt, pages, editions, floor = RELEVANCE_FLOOR) {
   const relevant = pages
-    .map((p) => ({ title: p.title, rel: relevance(prompt, p.title, p.lead || '') }))
+    .map((p) => ({ title: p.title, rel: p.trusted ? 1 : relevance(prompt, p.title, p.lead || '') }))
     .filter((c) => c.rel >= floor);
-  const known = relevant.filter((c) => (views[c.title] || 0) > 0);
-  const unknown = relevant.filter((c) => !((views[c.title] || 0) > 0));
-  known.sort((a, b) => views[a.title] - views[b.title] || b.rel - a.rel);
+  const known = relevant.filter((c) => editions[c.title] != null);
+  const unknown = relevant.filter((c) => editions[c.title] == null);
+  known.sort((a, b) => editions[a.title] - editions[b.title] || b.rel - a.rel);
   unknown.sort((a, b) => b.rel - a.rel);
   return [...known, ...unknown].map((c) => c.title);
 }
 
-const api = { promptTerms, tokens, relevance, rankCandidates, RELEVANCE_FLOOR };
-if (typeof module !== 'undefined') module.exports = api;
-if (typeof self !== 'undefined') self.KrillionSolver = api;
+const solverApi = { promptTerms, tokens, relevance, rankCandidates, RELEVANCE_FLOOR };
+if (typeof module !== 'undefined') module.exports = solverApi;
+if (typeof self !== 'undefined') self.KrillionSolver = solverApi;
