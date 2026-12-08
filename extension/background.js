@@ -29,11 +29,11 @@ async function addSpend(delta) {
 async function ladderCandidates(prompt) {
   const key = await savedKey();
   const { KrillionSolver: P, KrillionSources: S, KrillionCandidates: C, KrillionLLM: L } = self;
-  if (!key) return C.candidatesFor(prompt, S, P, 12);
+  if (!key) return C.candidatesFor(prompt, S, P, 25);
   const start = await serialised(readSpend);
   const budget = { limitUsd: L.DEFAULT_LIMIT_USD, spentUsd: start };
   try {
-    return await C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key, budget), 12);
+    return await C.modelCandidates(prompt, S, P, (p) => L.proposeAnswers(p, key, budget), 25);
   } finally {
     const delta = budget.spentUsd - start;
     if (delta > 0) await serialised(() => addSpend(delta));
