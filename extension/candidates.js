@@ -52,7 +52,7 @@ async function candidatesFor(prompt, S, P, limit = 12) {
 }
 
 function isArticle(title) {
-  return !/^(List|Category|Template|Outline|Portal|Wikipedia):|:/.test(title);
+  return !/^(List of |Outline of )|^(Category|Template|Portal|Wikipedia):|:/.test(title);
 }
 
 async function classTopUp(prompt, S, P) {
