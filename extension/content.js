@@ -67,6 +67,7 @@ const krillionIo = {
 // correct answer shows a positive "+N pts".
 const unlimitedKrillion = {
   singleAnswer: true,
+  waitMs: 20000,
   prompt: leafWithPromptText,
   input: () => document.querySelector('#answer-input'),
   submit: () => buttonByText(/^Dive$/),
@@ -100,7 +101,7 @@ const ADAPTERS = {
 const adapter = ADAPTERS[location.host] || generic;
 
 async function outcome(answer, before, baseline) {
-  const deadline = Date.now() + ANSWER_WAIT_MS;
+  const deadline = Date.now() + (adapter.waitMs || ANSWER_WAIT_MS);
   while (Date.now() < deadline) {
     const result = adapter.outcome(answer, baseline);
     if (result !== 'pending') return result;
